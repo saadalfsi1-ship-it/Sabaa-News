@@ -186,6 +186,7 @@ input[type=number]{font:inherit;font-size:15px;color:var(--fg);background:var(--
 #vapp .pane>.sec.step:first-child{margin-top:0}
 .mvbox{display:flex;flex-direction:column;gap:8px;padding:12px;border:1.5px dashed var(--stp2);border-radius:12px}
 #pv [data-mv]{cursor:grab}
+#vapp,#papp{transition:opacity .12s ease}html.pgfade #vapp,html.pgfade #papp{opacity:0}
 
 </style></head><body>
 
@@ -980,14 +981,29 @@ const KF=(s,w)=>(w||800)+' '+s+'px "Noto Kufi Arabic",sans-serif',PF=s=>KF(s,400
 const D0=Object.assign({type:TYPES[0][0],head:'',tab:'',spk:'',role:'',sd:6,showStrap:true,logo:true,out:true,pbar:true,tag:'',cta:'',page:BRAND.name,b1:'',b2:'',size:'916',fit:'cover',dur:8},BV.defaults||{});
 const PGS={news:'column',anchor:'anchor'};let PGN=(location.hash||'').replace('#','');if(!PGS[PGN])PGN='news';
 // الصفحات الثلاث: فيديو الأخبار، فيديو المذيعة، قوالب الأخبار (المنشورات)
-const PG0=(location.hash||'').replace('#',''),ONPOSTS=PG0==='posts',CUR=ONPOSTS?'posts':PGN;
+let PG0=(location.hash||'').replace('#',''),ONPOSTS=PG0==='posts',CUR=ONPOSTS?'posts':PGN;
 document.documentElement.classList.toggle('posts',ONPOSTS);
-document.querySelectorAll('.vnav a').forEach(a=>{a.setAttribute('aria-current',a.dataset.pg===CUR?'page':'false');a.onclick=e=>{e.preventDefault();if(a.dataset.pg===CUR)return;location.hash=a.dataset.pg;location.reload()}});
-window.addEventListener('hashchange',()=>{const h=(location.hash||'').replace('#','')||'news';if(h!==CUR&&(PGS[h]||h==='posts'))location.reload()});
-let SK=KP+'video-'+PGN,VNEW=true;let V={...D0};let had=false;try{const o=JSON.parse(localStorage.getItem(SK)||'null');if(o){Object.assign(V,o);had=true}}catch(e){}
-V.style=PGS[PGN];if(!had&&BV.pre&&BV.pre[V.style])Object.assign(V,BV.pre[V.style]);
-Object.assign(V,{capsOn:false,spkOn:false,numOn:false,pbar:false,tab:''});
-['aOn',true,'aVol',100,'mVol',60,'q','1080','cA','','cPlay',false,'cT',0].forEach((x,i,a)=>{if(i%2===0&&V[x]==null)V[x]=a[i+1]});
+let SK=KP+'video-'+PGN,VNEW=true;let V={...D0};
+// تحميل إعدادات الصفحة داخل نفس الكائن V (حتى تبقى كل الربطات تعمل بلا إعادة تحميل)
+function loadPage(){for(const k of Object.keys(V))delete V[k];Object.assign(V,D0);let had=false;
+ try{const o=JSON.parse(localStorage.getItem(SK)||'null');if(o){Object.assign(V,o);had=true}}catch(e){}
+ V.style=PGS[PGN];if(!had&&BV.pre&&BV.pre[V.style])Object.assign(V,BV.pre[V.style]);
+ Object.assign(V,{capsOn:false,spkOn:false,numOn:false,pbar:false,tab:''});
+ ['aOn',true,'aVol',100,'mVol',60,'q','1080','cA','','cPlay',false,'cT',0].forEach((x,i,a)=>{if(i%2===0&&V[x]==null)V[x]=a[i+1]})}
+loadPage();
+// التنقل بين الصفحات الثلاث داخلياً بلا إعادة تحميل
+function navMark(){document.querySelectorAll('.vnav a').forEach(a=>a.setAttribute('aria-current',a.dataset.pg===CUR?'page':'false'))}
+function goPage(pg,push){if(!(PGS[pg]||pg==='posts'))pg='news';if(pg===CUR)return;
+ try{if(typeof playing!=='undefined'&&playing){stop=true}}catch(e){}
+ if(push!==false)try{history.pushState(null,'','#'+pg)}catch(e){location.hash=pg}
+ const html=document.documentElement;html.classList.add('pgfade');
+ setTimeout(()=>{
+  if(pg==='posts'){CUR='posts';html.classList.add('posts');$('vapp').classList.remove('on');$('papp').classList.remove('off');try{if(typeof repaint==='function')repaint()}catch(e){}}
+  else{if(CUR!=='posts'&&CUR!==pg)save();PGN=pg;CUR=pg;SK=KP+'video-'+PGN;loadPage();html.classList.remove('posts');$('papp').classList.add('off');$('vapp').classList.add('on');inited=false;init();idle()}
+  navMark();window.scrollTo({top:0,behavior:'instant'});requestAnimationFrame(()=>html.classList.remove('pgfade'))},120)}
+document.querySelectorAll('.vnav a').forEach(a=>{a.onclick=e=>{e.preventDefault();goPage(a.dataset.pg)}});navMark();
+window.addEventListener('popstate',()=>goPage((location.hash||'').replace('#','')||'news',false));
+window.addEventListener('hashchange',()=>goPage((location.hash||'').replace('#','')||'news',false));
 let musicBuf=null,musicName='',covBusy=false,covAgain=false;
 const mch=new MessageChannel(),mq=[];mch.port1.onmessage=()=>{const f=mq.shift();f&&f()};const tick=()=>new Promise(r=>{mq.push(r);mch.port2.postMessage(0)});
 if(!TYPES.some(x=>x[0]===V.type))V.type=TYPES[0][0];
@@ -1065,8 +1081,8 @@ function HX(){return {W,H,V,playing,ty:TYV()[V.type],cl,ease,ein,back,rr,wrap,la
 function idle(){if(playing||covBusy)return;PG=.4;const t=BV.idleT?BV.idleT(V):Math.min(2.2,Math.max(1.6,V.sd-.5));draw(V.showStrap?t:V.sd+1,null)}
 // ---------- العناصر ----------
 
-function buildTypes(){const b=$('vtype');b.innerHTML='';TYPES.forEach(([k,n])=>{const x=document.createElement('button');x.setAttribute('aria-pressed',V.type===k);x.textContent=n;x.onclick=()=>{V.type=k;sync();buildTypes();upd()};b.append(x)})}
-function sync(){$('vspkw').style.display='none';$('vtabw').style.display='';$('vtab').placeholder=(TYV()[V.type]||{}).tab||''}
+function buildTypes(){const b=$('vtype');if(!b)return;b.innerHTML='';TYPES.forEach(([k,n])=>{const x=document.createElement('button');x.setAttribute('aria-pressed',V.type===k);x.textContent=n;x.onclick=()=>{V.type=k;sync();buildTypes();upd()};b.append(x)})}
+function sync(){const a=$('vspkw'),b=$('vtabw'),t=$('vtab');if(a)a.style.display='none';if(b)b.style.display='';if(t)t.placeholder=(TYV()[V.type]||{}).tab||''}
 const BIND=[['vhead','head'],['vtab','tab'],['vspk','spk'],['vrole','role'],['vtag','tag'],['vcta','cta'],['vpage','page'],['vb1','b1'],['vb2','b2']];
 function upd(){save();idle();sumUI();covQ()}
 function setSize(){[W,H]=SZ[V.size]||SZ['916'];vc.width=W;vc.height=H;$('vinfo').textContent=W+'×'+H;idle()}
@@ -1269,10 +1285,10 @@ $('vexp').onclick=async()=>{if(playing||covBusy)return;const b=$('vexp');b.disab
  idle()};
 // ---------- الواجهة ----------
 function init(){if(inited){setSize();return}inited=true;
- if(BV.panel){$('vbrand').innerHTML=BV.panel;if(BV.hideStrap)$('vstrapw').style.display='none'}
- BIND.forEach(([id,k])=>{const el=$(id);el.value=V[k];el.oninput=()=>{V[k]=el.value;upd()}});
- [['vsd','sd'],['vdur','dur']].forEach(([id,k])=>{const el=$(id);el.value=V[k];el.oninput=()=>{V[k]=Math.max(1,+el.value||1);upd()}});
- [['vshowstrap','showStrap'],['vlogo','logo'],['vpbar','pbar'],['vout','out']].forEach(([id,k])=>{const el=$(id);el.checked=V[k];el.onchange=()=>{V[k]=el.checked;upd()}});
+ if(BV.panel&&!init.panel){init.panel=1;$('vbrand').innerHTML=BV.panel;if(BV.hideStrap)$('vstrapw').style.display='none'}
+ BIND.forEach(([id,k])=>{const el=$(id);if(!el)return;el.value=V[k];el.oninput=()=>{V[k]=el.value;upd()}});
+ [['vsd','sd'],['vdur','dur']].forEach(([id,k])=>{const el=$(id);if(!el)return;el.value=V[k];el.oninput=()=>{V[k]=Math.max(1,+el.value||1);upd()}});
+ [['vshowstrap','showStrap'],['vlogo','logo'],['vpbar','pbar'],['vout','out']].forEach(([id,k])=>{const el=$(id);if(!el)return;el.checked=V[k];el.onchange=()=>{V[k]=el.checked;upd()}});
  $('vsize').value=V.size;$('vsize').onchange=e=>{V.size=e.target.value;save();setSize();sumUI();covQ()};$('vfit').value=V.fit;$('vfit').onchange=e=>{V.fit=e.target.value;upd()};
  buildTypes();sync();
  if(BV.bind)BV.bind(V,upd,{idle,$});
